@@ -15,6 +15,7 @@ A copy-move forgery copies a region of an image and pastes it elsewhere in the s
 | file | what it does |
 |---|---|
 | `src/sift_lift_layer.py` | the detection pipeline above |
+| `src/diagnose.py` | accuracy on forged images: one CSV row per image (keypoints, detected, time), the missed images copied by dataset, and accuracy per dataset |
 | `src/fft_layer.py` | an experimental polar FFT verifier for clusters, not used by the final pipeline |
 | `util/region_from_kp.py` | turns a cluster's keypoints into a region (convex hull and bounding box) |
 | `config/paths.example.txt` | template for the dataset locations (copy to `config/paths.txt`) |
@@ -41,6 +42,7 @@ Requires Python with `opencv-python` and `numpy`.
 ```bash
 cd src
 python sift_lift_layer.py False 0.7 8 0.01 30   # <save_images> <ratio> <min_distance> <contrast> <edge>
+python diagnose.py --splits test                # accuracy on a split (paths in config/paths.txt)
 ```
 
 This runs on the images in `data/real_samples/images/` and writes one row per image (keypoints, matches, clusters) to `logs/sift_logs.csv`.
