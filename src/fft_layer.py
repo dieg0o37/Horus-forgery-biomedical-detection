@@ -21,7 +21,7 @@ PATCH = 64              # both sides are resampled to PATCH x PATCH before the F
 MIN_SIDE = 16           # smallest box side cut from the image, px
 N_RADIUS, N_ANGLE = 32, 64
 MAX_RADIUS_SHIFT = 3    # log-radius rows searched either way (scale left after resampling)
-MIN_SIMILARITY = 0.9    # provisional (local samples); calibrated by eval_fft.py
+MIN_SIMILARITY = 0.9    # provisional; the final pipeline does not use this layer
 TIE_MARGIN = 0.02
 
 _HANN = cv.createHanningWindow((PATCH, PATCH), cv.CV_32F)

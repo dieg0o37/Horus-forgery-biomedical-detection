@@ -1,17 +1,13 @@
 import os, sys, csv, numpy as np, shutil, cv2 as cv
 
-# LIFT's dependencies (torch, h5py) are imported in lift.py, only when LIFT is
-# used, so SIFT runs still work in an environment without torch.
-
 # util/ sits next to src/, so make the repo root importable
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from util.region_from_kp import _region
 # neighbours fetched per query before the min_distance filter. Must be large
-# enough that >=2 candidates survive that filter; diagnose_sift.py reports a
-# 'knn_k_truncation' bucket if it ever is not.
+# enough that >=2 candidates survive that filter (at most 6 were ever needed).
 KNN_K = 10
 
-# RANSAC clustering, shared by run_sift_layer and diagnose_sift.py
+# RANSAC clustering
 RANSAC_MAX_CLUSTERS = 100
 # 2 px: on the full test split it finds the same 1,860/2,122 images as 5 px, with
 # more accurate transforms (1,839 vs 1,822) and 11% fewer false clusters; copies
@@ -43,24 +39,6 @@ def preprocess(gray, mode=DEFAULT_PREPROCESS):
   if mode == "clahe":
     return _CLAHE.apply(gray)
   raise ValueError(f"unknown preprocess mode {mode!r}, expected one of {PREPROCESS_MODES}")
-
-FEATURE_METHODS = ("sift", "lift")
-
-
-def make_feature_extractor(method="sift", contrast_thresh=0.01, edge_thresh=30.0,
-                           lift_max_keypoints=None, lift_device=None, lift_model_dir=None):
-  """A function gray -> (keypoints, descriptors), the contract of
-  cv.SIFT.detectAndCompute, for either feature method. Build it once and reuse
-  it: LIFT loads its network weights here."""
-  if method == "sift":
-    sift = cv.SIFT_create(contrastThreshold=contrast_thresh, edgeThreshold=edge_thresh)
-    return lambda gray: sift.detectAndCompute(gray, None)
-  if method == "lift":
-    from lift import LIFT, DEFAULT_MAX_KEYPOINTS
-    net = LIFT(model_dir=lift_model_dir, device=lift_device,
-               max_keypoints=DEFAULT_MAX_KEYPOINTS if lift_max_keypoints is None else lift_max_keypoints)
-    return net.detect_and_describe
-  raise ValueError(f"unknown feature method {method!r}, expected one of {FEATURE_METHODS}")
 
 
 def keep_one_direction(match_idx):
@@ -143,28 +121,6 @@ def run_RANSAC(good_matches, max_clusters, ransac_threshold, min_inliers):
 
 
 
-def run_lift_layer(
-      image_folder_path: str,
-      output_csv: str,
-      image_output_folder: str,
-      failed_image_output_folder: str,
-
-      # Hyperparams
-      _print: bool,
-      ratio_threshold: float,
-      min_distance: float,
-      preprocess_mode: str = DEFAULT_PREPROCESS,
-      use_cuda: bool = None,          # None: CUDA, else Apple GPU, else CPU
-      max_keypoints: int = None,      # None: lift.DEFAULT_MAX_KEYPOINTS; 0: no cap
-      ) -> None:
-    device = None if use_cuda is None else ("cuda" if use_cuda else "cpu")
-    extract = make_feature_extractor("lift", lift_max_keypoints=max_keypoints,
-                                     lift_device=device)
-    _run_layer(extract, image_folder_path, output_csv, image_output_folder,
-               failed_image_output_folder, _print, ratio_threshold, min_distance,
-               preprocess_mode)
-
-
 def run_sift_layer(
       image_folder_path: str, 
       output_csv: str, 
@@ -180,7 +136,8 @@ def run_sift_layer(
       edge_thresh: float,
       preprocess_mode: str = DEFAULT_PREPROCESS
       ) -> None:
-    extract = make_feature_extractor("sift", contrast_thresh, edge_thresh)
+    sift = cv.SIFT_create(contrastThreshold=contrast_thresh, edgeThreshold=edge_thresh)
+    extract = lambda gray: sift.detectAndCompute(gray, None)
     _run_layer(extract, image_folder_path, output_csv, image_output_folder,
                failed_image_output_folder, _print, ratio_threshold, min_distance,
                preprocess_mode)
@@ -257,24 +214,16 @@ if __name__ == "__main__":
     elif input[0]=="False":
        _print=False
     else:
-      print("input format: python sift_lift_layer.py <_print> <ratio_threshold> <min_distance> <contrast_threshold> <edge_threshold> [none|stretch|clahe] [sift|lift] (defaults stretch, sift; contrast/edge only apply to sift)")
+      print("input format: python sift_lift_layer.py <_print> <ratio_threshold> <min_distance> <contrast_threshold> <edge_threshold> [none|stretch|clahe] (default stretch)")
       exit(1)
     ratio_threshold = float(input[1])
     min_dist = float(input[2])
     contrast_threshold = float(input[3])
     edge_threshold = float(input[4])
     preprocess_mode = input[5] if len(input) > 5 else DEFAULT_PREPROCESS
-    features = input[6] if len(input) > 6 else "sift"
-    if preprocess_mode not in PREPROCESS_MODES or features not in FEATURE_METHODS:
-      print("input format: python sift_lift_layer.py <_print> <ratio_threshold> <min_distance> <contrast_threshold> <edge_threshold> [none|stretch|clahe] [sift|lift] (defaults stretch, sift; contrast/edge only apply to sift)")
+    if preprocess_mode not in PREPROCESS_MODES:
+      print("input format: python sift_lift_layer.py <_print> <ratio_threshold> <min_distance> <contrast_threshold> <edge_threshold> [none|stretch|clahe] (default stretch)")
       exit(1)
-    if features == "lift":
-      run_lift_layer(image_folder_path=image_folder_path, output_csv=output_csv,
-                     image_output_folder=image_output_folder,
-                     failed_image_output_folder=failed_image_output_folder,
-                     _print=_print, ratio_threshold=ratio_threshold,
-                     min_distance=min_dist, preprocess_mode=preprocess_mode)
-      exit(0)
     run_sift_layer(
        image_folder_path=image_folder_path,
        output_csv=output_csv,
@@ -290,7 +239,7 @@ if __name__ == "__main__":
     )
     # clusters = run_RANSAC(good_matches=good_matches, max_clusters=100, ransac_threshold=5.0, min_inliers=4)
   except TypeError:
-     print("input format: python sift_lift_layer.py <_print> <ratio_threshold> <min_distance> <contrast_threshold> <edge_threshold> [none|stretch|clahe] [sift|lift] (defaults stretch, sift; contrast/edge only apply to sift)")
+     print("input format: python sift_lift_layer.py <_print> <ratio_threshold> <min_distance> <contrast_threshold> <edge_threshold> [none|stretch|clahe] (default stretch)")
      exit(1)
       
 
