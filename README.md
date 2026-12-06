@@ -5,7 +5,7 @@ A copy-move forgery copies a region of an image and pastes it elsewhere in the s
 ## Pipeline
 
 1. **Preprocess:** percentile contrast stretch, so dark and washed-out images keep their keypoints.
-2. **Keypoints:** SIFT (contrast threshold 0.01, edge threshold 30). LIFT is available as an alternative.
+2. **Keypoints:** SIFT (contrast threshold 0.01, edge threshold 30).
 3. **Self-matching:** each keypoint against its 10 nearest descriptors in the same image; partners closer than 8 px are dropped, then a ratio test of 0.7.
 4. **Clustering:** RANSAC fits a partial affine transform (2 px threshold) to the matches, cluster by cluster.
 5. **Decision:** the image is flagged when its first cluster has at least 10 inliers. That cluster gives the two regions and the transform.
@@ -14,10 +14,8 @@ A copy-move forgery copies a region of an image and pastes it elsewhere in the s
 
 | file | what it does |
 |---|---|
-| `src/sift_lift_layer.py` | the detection pipeline above, with SIFT or LIFT features |
-| `src/lift.py` | PyTorch port of LIFT (Yi et al., ECCV 2016) using the authors' pretrained weights, downloaded on first use |
-| `src/diagnose_sift.py` | evaluation on forged images against their masks: whether each forgery is found, and at which stage it is lost when it is not |
-| `src/fft_layer.py`, `src/eval_fft.py` | an experimental polar FFT verifier for clusters, and an evaluation on forged and unforged images that draws every false positive for inspection |
+| `src/sift_lift_layer.py` | the detection pipeline above |
+| `src/fft_layer.py` | an experimental polar FFT verifier for clusters, not used by the final pipeline |
 | `util/region_from_kp.py` | turns a cluster's keypoints into a region (convex hull and bounding box) |
 | `config/paths.example.txt` | template for the dataset locations (copy to `config/paths.txt`) |
 
@@ -38,10 +36,11 @@ Detection by source dataset: Broad Bioimage, CAMA, HeLaCytoNuc and TYC 100%, Mai
 
 ## Running
 
-Requires Python with `opencv-python` and `numpy`; LIFT also needs `torch` and `h5py`.
+Requires Python with `opencv-python` and `numpy`.
 
 ```bash
-python src/diagnose_sift.py                         # local sample images in data/real_samples
-python src/diagnose_sift.py --split test            # a dataset split, paths from config/paths.txt
-python src/diagnose_sift.py --split test --features lift
+cd src
+python sift_lift_layer.py False 0.7 8 0.01 30   # <save_images> <ratio> <min_distance> <contrast> <edge>
 ```
+
+This runs on the images in `data/real_samples/images/` and writes one row per image (keypoints, matches, clusters) to `logs/sift_logs.csv`.
